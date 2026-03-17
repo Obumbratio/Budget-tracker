@@ -87,6 +87,7 @@ def list_cmd(limit: Optional[int]=None, month: Optional[str]=None, category: Opt
     if not rows:
         print("🗒️  No hay registros para los filtros dados."); return
 
+    grand_total = sum(r["amount"] for r in rows)
     total = 0.0
     print("Idx  Fecha        Categoría          Monto       Nota")
     print("---- ------------ ------------------ ----------- -----------------------------")
@@ -95,7 +96,10 @@ def list_cmd(limit: Optional[int]=None, month: Optional[str]=None, category: Opt
         print(f"{idx:>3}  {r['date']}  {r['category']:<18} ${r['amount']:>9.2f}  {r['note']}")
         if limit and idx >= limit:
             break
-    print(f"\n📊 Total mostrado: ${total:.2f}")
+    if limit and len(rows) > limit:
+        print(f"\n📊 Total mostrado ({limit}/{len(rows)}): ${total:.2f}  |  Total filtrado: ${grand_total:.2f}")
+    else:
+        print(f"\n📊 Total: ${grand_total:.2f}")
 
 def delete(index: int, month: Optional[str]=None, category: Optional[str]=None):
     """Elimina UNA fila por índice sobre el subconjunto filtrado (si hay filtros)."""
@@ -115,17 +119,11 @@ def delete(index: int, month: Optional[str]=None, category: Optional[str]=None):
     if not view or index > len(view):
         print("⚠️  Índice fuera de rango para los filtros dados."); return
 
-    target = view[index - 1]  # dict
-    # elimina la PRIMERA ocurrencia equivalente en all_rows
+    target = view[index - 1]  # dict (misma referencia que en all_rows)
+    # elimina usando identidad de objeto (mismo dict en memoria)
     removed = False
     for i, r in enumerate(all_rows):
-        if r is target:  # misma referencia si no se copiaron dicts
-            all_rows.pop(i); removed = True; break
-        # por seguridad: comparación de campos
-        if (r["date"] == target["date"] and
-            r["category"] == target["category"] and
-            abs(r["amount"] - target["amount"]) < 1e-9 and
-            r["note"] == target["note"]):
+        if r is target:
             all_rows.pop(i); removed = True; break
 
     if not removed:
@@ -157,6 +155,7 @@ def edit(index: int, date: Optional[str], category: Optional[str], amount: Optio
     # Validaciones de nuevos valores
     if date is not None and not is_valid_date(date):
         print("❌ Fecha inválida. Usa YYYY-MM-DD."); return
+    val = None
     if amount is not None:
         val = parse_amount(amount)
         if val is None:
@@ -164,7 +163,7 @@ def edit(index: int, date: Optional[str], category: Optional[str], amount: Optio
     # Aplicar cambios
     if date is not None: target["date"] = date
     if category is not None: target["category"] = category.strip()
-    if amount is not None: target["amount"] = float(amount)
+    if val is not None: target["amount"] = val
     if note is not None: target["note"] = note.strip()
 
     save_rows(all_rows)
